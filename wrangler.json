@@ -1,0 +1,16 @@
+{
+	"compatibility_date": "2025-10-08",
+	"main": "src/index.ts",
+	"name": "kpfanworld",
+	"upload_source_maps": true,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_id": "aa9a7239-0066-465b-8162-9ae513ac7f07",
+			"database_name": "kpfw"
+		}
+	],
+	"observability": {
+		"enabled": true
+	}
+}
