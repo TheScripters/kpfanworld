@@ -1,0 +1,8 @@
+-- Migration number: 0002 	 2026-01-06T15:33:56.010Z
+DROP TABLE IF EXISTS comments;
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY NOT NULL,
+    username TEXT NOT NULL,
+    email TEXT NOT NULL
+);

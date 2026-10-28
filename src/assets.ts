@@ -32,35 +32,35 @@ export const assetConfig: AssetConfig = {
 export const images = {
   bodyBackground: `${assetConfig.cdn}/images/body-bg.png`,
   bodyBackground2: `${assetConfig.cdn}/images/body-bg2.png`,
-  logo: "/images/logo.png",
-  kimPossible: "/images/kim-possible.png",
+  logo: `${assetConfig.cdn}/images/logo.png`,
+  kimPossible: `${assetConfig.cdn}/images/kim-possible.png`,
 };
 
 /**
  * CSS assets
  */
 export const stylesheets = {
-  main: "/css/style.css",
-  bundle: "/css/bundle.css",
-  forms: "/css/forms.css",
-  reset: "/css/reset.css",
-  fontAwesome: "/css/fa/font-awesome.min.css",
-  magnific: "/css/magnific-popup.css",
+  main: `${assetConfig.cdn}/css/style.css`,
+  bundle: `${assetConfig.cdn}/css/bundle.css`,
+  forms: `${assetConfig.cdn}/css/forms.css`,
+  reset: `${assetConfig.cdn}/css/reset.css`,
+  fontAwesome: `${assetConfig.cdn}/css/fa/font-awesome.min.css`,
+  magnific: `${assetConfig.cdn}/css/magnific-popup.css`,
 };
 
 /**
  * JavaScript assets
  */
 export const scripts = {
-  main: "/js/main.js",
-  jquery: "/js/jquery-1.12.4.min.js",
-  bundle: "/js/bundle.min.js",
-  modernizr: "/js/modernizr.js",
-  mobileMenu: "/js/mobile-menu.js",
-  customLock: "/js/CustomLock.js",
-  doubleTap: "/js/double-tap.js",
-  loadUniversal: "/js/load-universal.js",
-  magnificPopup: "/js/jquery.magnific-popup.min.js",
+  main: `${assetConfig.cdn}/js/main.js`,
+  jquery: `${assetConfig.cdn}/js/jquery-1.12.4.min.js`,
+  bundle: `${assetConfig.cdn}/js/bundle.min.js`,
+  modernizr: `${assetConfig.cdn}/js/modernizr.js`,
+  mobileMenu: `${assetConfig.cdn}/js/mobile-menu.js`,
+  customLock: `${assetConfig.cdn}/js/CustomLock.js`,
+  doubleTap: `${assetConfig.cdn}/js/double-tap.js`,
+  loadUniversal: `${assetConfig.cdn}/js/load-universal.js`,
+  magnificPopup: `${assetConfig.cdn}/js/jquery.magnific-popup.min.js`,
 };
 
 /**
@@ -68,17 +68,17 @@ export const scripts = {
  */
 export const fonts = {
   vipnagorgialla: {
-    woff2: "/fonts/vipnagorgialla.woff2",
-    woff: "/fonts/vipnagorgialla.woff",
-    eot: "/fonts/vipnagorgialla-webfont.eot",
+    woff2: `${assetConfig.cdn}/fonts/vipnagorgialla.woff2`,
+    woff: `${assetConfig.cdn}/fonts/vipnagorgialla.woff`,
+    eot: `${assetConfig.cdn}/fonts/vipnagorgialla-webfont.eot`,
   },
   fontAwesome: {
-    eot: "/fonts/fa/fontawesome-webfont.eot",
-    svg: "/fonts/fa/fontawesome-webfont.svg",
-    ttf: "/fonts/fa/fontawesome-webfont.ttf",
-    woff: "/fonts/fa/fontawesome-webfont.woff",
-    woff2: "/fonts/fa/fontawesome-webfont.woff2",
-    otf: "/fonts/fa/FontAwesome.otf",
+    eot: `${assetConfig.cdn}/fonts/fa/fontawesome-webfont.eot`,
+    svg: `${assetConfig.cdn}/fonts/fa/fontawesome-webfont.svg`,
+    ttf: `${assetConfig.cdn}/fonts/fa/fontawesome-webfont.ttf`,
+    woff: `${assetConfig.cdn}/fonts/fa/fontawesome-webfont.woff`,
+    woff2: `${assetConfig.cdn}/fonts/fa/fontawesome-webfont.woff2`,
+    otf: `${assetConfig.cdn}/fonts/fa/FontAwesome.otf`,
   },
 };
 
