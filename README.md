@@ -1,59 +1,76 @@
-# Worker + D1 Database
+# Kim Possible Fan World
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/templates/tree/main/d1-template)
+Cloudflare Worker + D1 version of kpfanworld.com. It replaces two legacy .NET sites:
 
-![Worker + D1 Template Preview](https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/cb7cb0a9-6102-4822-633c-b76b7bb25900/public)
+- `C:\Websites\kpfw`: ASP.NET Core 8 + EF Core + SQL Server. This is the main source.
+- `C:\Websites\adamh-us\kpfanworld.com\trunk`: ASP.NET WebForms. It is used for the features the Core site lacks.
 
-<!-- dash-content-start -->
+The port is in progress. See [MIGRATION_SUMMARY.md](MIGRATION_SUMMARY.md) for status.
 
-D1 is Cloudflare's native serverless SQL database ([docs](https://developers.cloudflare.com/d1/)). This project demonstrates using a Worker with a D1 binding to execute a SQL statement. A simple frontend displays the result of this query:
-
-```SQL
-SELECT * FROM comments LIMIT 3;
-```
-
-The D1 database is initialized with a `comments` table and this data:
-
-```SQL
-INSERT INTO comments (author, content)
-VALUES
-    ('Kristian', 'Congrats!'),
-    ('Serena', 'Great job!'),
-    ('Max', 'Keep up the good work!')
-;
-```
-
-> [!IMPORTANT]
-> When using C3 to create this project, select "no" when it asks if you want to deploy. You need to follow this project's [setup steps](https://github.com/cloudflare/templates/tree/main/d1-template#setup-steps) before deploying.
-
-<!-- dash-content-end -->
-
-## Getting Started
-
-Outside of this repo, you can start a new project with this template using [C3](https://developers.cloudflare.com/pages/get-started/c3/) (the `create-cloudflare` CLI):
+## Layout
 
 ```
-npm create cloudflare@latest -- --template=cloudflare/templates/d1-template
+src/
+├── index.ts          Worker entry point and route table
+├── router.ts         Small URLPattern router (case-insensitive paths)
+├── layout.ts         Site layout, ported from kpfw Views/Master.cshtml
+├── styles.ts         Critical CSS inlined in <head>
+├── html.ts           escapeHtml, htmlResponse
+├── redirects.ts      Legacy URL redirects
+├── markdown.ts       Markdown rendering with the Markdig extensions the content uses (attributes, heading ids, cap embeds)
+├── data/             D1 queries and the caps catalogue (from kpfw Models/EpCapsList.cs)
+└── pages/            One module per page (home, guides, caps, content, sitemap, errors)
+public/               Static files served before the Worker (robots.txt)
+migrations/           D1 migrations
+scripts/              Legacy SQL Server export and import check (PowerShell)
 ```
 
-A live public deployment of this template is available at [https://d1-template.templates.workers.dev](https://d1-template.templates.workers.dev)
+All site assets (CSS, JS, fonts, images, screencaps) are served from `cdn.kpfanworld.com`, which runs on Cloudflare R2. `public/` only holds root files such as `robots.txt`.
 
-## Setup Steps
+## Development
 
-1. Install the project dependencies with a package manager of your choice:
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+`npm run dev` applies D1 migrations locally, then starts `wrangler dev` on http://localhost:8787.
+
+```bash
+npm run check
+```
+
+`npm run check` type-checks and does a dry-run deploy.
+
+## Importing legacy data
+
+The content lives in the legacy kpfw SQL Server database. `scripts/export-sqlserver.ps1` turns it into a SQL file for D1. Re-running an import replaces the data.
+
+1. Export the database. The output goes to `.data/import/` as numbered part files of about 250 KB each, because the local D1 runtime fails on multi-megabyte files. Git ignores `.data/` because it contains user emails and password hashes.
+
    ```bash
-   npm install
+   pwsh scripts/export-sqlserver.ps1 -ConnectionString "Server=...;Database=kpfw;..."
    ```
-2. Create a [D1 database](https://developers.cloudflare.com/d1/get-started/) with the name "d1-template-database":
+
+2. Load the part files into the local D1 database. Add `-Remote` to load into production.
+
    ```bash
-   npx wrangler d1 create d1-template-database
+   pwsh scripts/import-d1.ps1
    ```
-   ...and update the `database_id` field in `wrangler.json` with the new database ID.
-3. Run the following db migration to initialize the database (notice the `migrations` directory in this project):
+
+3. Check that the D1 row counts match the source. Add `-Remote` to check production.
+
    ```bash
-   npx wrangler d1 migrations apply --remote d1-template-database
+   pwsh scripts/verify-import.ps1
    ```
-4. Deploy the project!
-   ```bash
-   npx wrangler deploy
-   ```
+
+## Deploy
+
+```bash
+npm run deploy
+```
+
+`predeploy` applies D1 migrations to the remote `kpfw` database first.

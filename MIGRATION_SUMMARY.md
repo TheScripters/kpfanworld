@@ -1,238 +1,128 @@
-# Migration Summary: KPFW ASP.NET to Cloudflare Pages TypeScript
+# Migration status
 
-## Project Completion
+Port of Kim Possible Fan World from ASP.NET (kpfw Core + trunk WebForms) to a Cloudflare Worker + D1.
 
-Successfully converted Kim Possible Fan World (KPFW) HTML structure, CSS styling, and asset references from an ASP.NET Core Razor application into a comprehensive TypeScript module system for Cloudflare Pages/Workers.
+## Phases
 
-## What Was Converted
+| # | Phase | Estimate | Status |
+|---|---|---|---|
+| 1 | Foundation: router, Markdown, layout from the real site | 1–1.5 d | ✅ Done |
+| 2 | Data: D1 schema copied from the kpfw `DataContext`, SQL Server import | 2–3 d | ✅ Done locally. Remote import not run yet |
+| 3 | Public pages: guides, transcripts, caps, timeline, CMS pages, redirects, sitemap | 3–5 d | ✅ Done |
+| 4 | Forms and email: contact (Turnstile + honeypot), donate, error reports | 1.5–2 d | Not started |
+| 5 | Admin: page editor behind Cloudflare Access | 1.5–2.5 d | Not started |
+| 6 | Cutover: secrets, domain, legacy URL checks | 1–2 d | Not started |
+| 7 | Optional: public accounts (login, 2FA, OAuth, sign-up, reset) | 5–8 d | Deferred |
 
-### Source
-- **Location:** `C:\Websites\kpfw\src\kpfw\kpfw`
-- **Framework:** ASP.NET Core 8.0 with Razor Views
-- **Architecture:** MVC with database-backed views
+## Done in phase 1
 
-### Extracted Components
-1. **HTML Layout** - From `/Views/Master.cshtml` and related templates
-2. **CSS Styling** - From `/wwwroot/css/` (2,158+ lines consolidated)
-3. **Asset References** - Images, fonts, JavaScript, stylesheets
-4. **Navigation Structure** - Menu system and routing
-5. **Component Library** - Reusable page components
+- `src/router.ts`: URLPattern router. Paths are case-insensitive, and GET routes also answer HEAD.
+- `src/layout.ts` and `src/styles.ts`: layout and critical CSS copied from `Views/Master.cshtml`. The rest of the CSS and JS loads from the CDN bundles, the same as production. Differences from the legacy layout:
+  - No account nav or login modals yet (phase 7).
+  - No reCAPTCHA page-load call (phase 4 uses Turnstile).
+  - No Universal Analytics snippet, because Google shut UA down. GTM and Clarity stay.
+- `src/markdown.ts`: `marked` with GFM, standing in for Markdig.
+  - Port of the `{episode-slug,N}` cap-embed syntax. Unknown slugs now render as plain text instead of disappearing.
+  - `nl2br`, which converts CRLF only, matching the Windows-hosted original.
+- `src/data/capsList.ts`: all 111 caps entries, generated from `Models/EpCapsList.cs`, plus the 3-digit slug list from `CDNService.cs`.
+- `src/pages/home.ts`: home page ported from `Views/Home/Home.cshtml`. The timeline shows "no events" until phase 2 provides data.
+- `src/pages/errors.ts`: 404 and 500 pages. The 500 page no longer leaks exception messages.
+- Removed:
+  - the invented templates (character, blog, search, archive, gallery);
+  - `examples.ts`;
+  - the broken `/api/comments` route;
+  - three docs that described that removed code.
 
-## New TypeScript Module Structure
+## Done in phase 2
 
-### Files Created (9 modules)
+- `migrations/0003_content_schema.sql` creates the D1 tables, mirroring the kpfw EF model:
+  - User, Role, UserRole, Episode, Note, Quote, Goof, Cultural, CrewLink, Timeline, Page, Settings.
+  - Names match SQL Server, and foreign keys cascade on delete.
+  - Lookup columns (UrlLabel, Url, CrewName, UserName, UserEmail) use `COLLATE NOCASE` to keep SQL Server's case-insensitive matching.
+  - The stub `users` table from 0002 is dropped.
+  - Skipped: BouncedEmail and ComplainedEmail, which the legacy code never writes, and the trunk-only ResetRequests table, which waits for phase 7.
+- `scripts/export-sqlserver.ps1` exports SQL Server to D1-ready SQL part files of about 250 KB each.
+  - Long text (transcripts) is split into chunks to stay under D1's 100 KB statement limit.
+  - The output is split into files because a single 2.3 MB file crashed the local D1 runtime.
+- `scripts/import-d1.ps1` loads the part files in order.
+- `scripts/verify-import.ps1` compares D1 row counts with the export.
+- Tested against a throwaway SQL Server database:
+  - a 164 KB transcript round-tripped with an identical SHA-256 hash;
+  - CRLF line breaks, quotes, semicolons, accented characters and emoji came through byte for byte.
+- The home page timeline now reads from D1.
 
-```
-src/
-├── styles.ts              (CSS consolidated - ~400 lines)
-├── layout.ts              (HTML components - ~300 lines)
-├── assets.ts              (Asset management - ~250 lines)
-├── pageRenderer.ts        (Page system - ~400 lines)
-├── templates.ts           (Content templates - ~400 lines)
-├── types.ts               (Utilities & types - ~550 lines)
-├── renderHtml.ts          (Legacy support - updated)
-├── index.ts               (Worker entry point - updated)
-└── examples.ts            (Usage examples - ~400 lines)
-```
+Production import (local D1):
+- Source: `kpfw_FULL_20261027_210157.BAK` from MWS-DB2, restored locally as `kpfw_import`.
+- Every column in the restored database matches the export script.
+- Rows loaded:
 
-### Documentation Files Created (2)
+  | Table | Rows |
+  |---|---|
+  | User | 1,103 |
+  | Episode | 92 |
+  | Note | 160 |
+  | Quote | 237 |
+  | Goof | 46 |
+  | Cultural | 34 |
+  | CrewLink | 48 |
+  | Timeline | 42 |
+  | Page | 4 |
+  | Role | 1 |
+  | UserRole | 2 |
+  | Settings | 0 |
 
-```
-├── CONVERSION_GUIDE.md     (Detailed conversion documentation)
-└── MODULE_INDEX.md         (Complete module reference)
-```
+- Every text, date and ID field was hash-compared against SQL Server: 0 mismatches.
 
-## Key Features
+Facts about the data that matter for phase 3:
+- The CMS pages are `about`, `privacy`, `chat` and `terms`.
+- 89 of 92 episodes have transcripts, and 21 have recaps.
+- No transcript uses the `{slug,N}` cap-embed syntax.
+- All transcripts use CRLF line endings, so the CRLF-only `nl2br` matches the legacy output.
+- `Settings` is empty, so the donate page must fall back to defaults.
+- `ProductionNumber` looks like `1-1, 113`. The season is its first character, as in the legacy code.
 
-### ✅ Styling
-- Complete CSS consolidation from original `/wwwroot/css/`
-- Responsive design (mobile, tablet, desktop)
-- Color scheme: Dark (#202020) with bright accents (#0f0, #ff0)
-- Font stacks: Vipnagorgialla (headings), Arial (body)
-- ~400 lines of organized, maintainable CSS
+Wrangler quirk: `wrangler d1 execute --json` (4.59.1) prints SQL NULL as the string `"null"`. The stored values are real NULLs, so the Worker is unaffected. Use `IS NULL` when checking data from the CLI.
 
-### ✅ Layout Components
-- Header with navigation (mobile + desktop)
-- Footer section
-- Welcome sections
-- CTA (Call-to-Action) sections
-- Breadcrumb navigation
-- Two-column layouts
-- Card grids
+## Done in phase 3
 
-### ✅ Asset Management
-- CDN configuration and URL builders
-- Image path references
-- Stylesheet and script links
-- Font asset management
-- Preload link generation
+- Guides (`src/pages/guides.ts`, `src/data/episodes.ts`):
+  - The season list, the episode detail page with IMDb crew links, and notes, quotes, goofs and cultural references.
+  - Transcripts.
+  - An unknown episode returns a 302 to `/Guides`, and an episode with no transcript returns a 302 to its guide, as before.
+- Caps (`src/pages/caps.ts`):
+  - The index and the per-episode pages, 100 thumbnails per page, with the original file-numbering rules.
+  - The Magnific Popup lightbox and the GTM `OpenModal`/`ChangeModal` events. The reCAPTCHA calls are dropped.
+- Timeline page and the CMS catch-all (`src/pages/content.ts`). As in the legacy route, paths containing a dot never match the catch-all.
+- Markdown now supports Markdig's generic attributes (`{.class}`, `{target="_blank"}`) and heading auto-ids, which the About page uses.
+- Redirects (`src/redirects.ts`) cover:
+  - the kpfw caps redirect table and old `_`/`.php` caps slugs;
+  - `/transcript/{id or slug}`;
+  - the trunk rules: `/eplist`, `chat.php`, and zero-width-space URLs;
+  - trailing slashes.
+- `/sitemap.xml` is ported from the trunk sitemap. CMS pages come from the Page table, and the sitemap lists 302 URLs.
+- `public/robots.txt` has the same content as the live file, plus a `Sitemap:` line. It is served as a static asset (`assets` in `wrangler.json`).
 
-### ✅ Page Rendering System
-- Complete page generation with metadata
-- Error page templates (404, 500)
-- Meta tag handling
-- Inline critical styles
-- Responsive page structure
+How this was verified against the live site:
+- **Status codes and redirect targets** for 36 URLs match live, except for these deliberate changes:
+  - `/Caps/Crush` returns a 301 to `/Caps/crush`. Live sends a 302 to `/Caps`.
+  - `/eplist`, `/transcript` and `/chat.php` redirect again; live returns 404.
+  - Trailing slashes and zero-width spaces now get a 301.
+  - `/sitemap.xml` exists.
+  - `/transcript/crush` returns a 301. Live returns a 500 error.
+- **Visible text, links and titles** are identical for:
+  - the guide list, guide detail and transcript pages;
+  - the caps index and caps pages (including 3-digit and unpadded file names);
+  - the About and terms pages.
+- Expected differences:
+  - **Timeline:** two entries on Feb 7, 2018 appear in a different order. Live had no tie-break; this port sorts by date, then ID.
+  - **Chat:** live links use https because Cloudflare rewrites http links to https on that zone.
+  - **Privacy:** live shows an obfuscated email because of Cloudflare's email obfuscation on that zone.
+- In the browser, a caps page loaded all 100 thumbnails with none broken, and the lightbox opened a full-size image with no console errors.
 
-### ✅ Content Templates
-- Episode guide pages with metadata
-- Character profile pages with relationships
-- Image gallery pages with lazy loading
-- Blog post pages with categories and tags
-- Search results pages
-- Archive pages with pagination
+## Live routes
 
-### ✅ Utilities
-- String utilities (slugify, truncate, escape)
-- Validation (email, URL)
-- Date formatting and reading time
-- Object manipulation (clone, merge)
-- HTTP response builders
-- Cookie handling
-
-### ✅ Cloudflare Integration
-- Worker entry point with routing
-- Database integration (D1)
-- Response caching headers
-- Error handling
-- Backward compatible with legacy code
-
-## Type Safety
-
-Complete TypeScript implementation with:
-- 8+ defined interfaces
-- Strict type checking
-- Generic response types
-- Enum for HTTP status codes
-- Optional parameters for flexibility
-
-## Performance Optimizations
-
-1. **Caching Headers** - Configurable cache control
-2. **Asset Preloading** - Critical resource hints
-3. **Lazy Loading** - Images load on demand
-4. **CSS Consolidation** - Single stylesheet reference
-5. **CDN References** - Offload static assets
-
-## Responsive Design
-
-Breakpoints maintained from original:
-- Mobile: 320px+ (default)
-- Tablet: 800px+
-- Desktop: 1000px+
-- Large: 1300px+
-
-## Color & Typography Preserved
-
-**Original Palette:**
-- Background: #202020 (dark gray)
-- Primary: #0f0 (bright green)
-- Secondary: #ff0 (bright yellow)
-- CTA: #0084cf (blue)
-
-**Font Stack:**
-- Headings: "Vipnagorgialla", Arial, sans-serif
-- Body: Arial, sans-serif
-- Icons: Font Awesome
-
-## Usage Examples
-
-### Render Home Page
-```typescript
-import { renderHomePage } from "./pageRenderer";
-const html = renderHomePage();
-return new Response(html, { headers: { "content-type": "text/html" } });
-```
-
-### Render Episode Guide
-```typescript
-import { renderEpisodePage } from "./templates";
-const html = renderEpisodePage(episodeData);
-return new Response(html, { headers: { "content-type": "text/html" } });
-```
-
-### Create Custom Page
-```typescript
-import { renderPage } from "./pageRenderer";
-const html = renderPage({
-  title: "My Page",
-  content: "<h2>Content</h2>"
-});
-```
-
-## Benefits of This Conversion
-
-1. **Decoupling** - Separated concerns (HTML, CSS, JS, assets)
-2. **Reusability** - Component-based architecture
-3. **Maintainability** - Clear module organization
-4. **Type Safety** - Full TypeScript support
-5. **Scalability** - Easy to add new templates
-6. **Performance** - Optimized for edge computing
-7. **Flexibility** - Works with any backend API
-8. **Testing** - Functions are pure and testable
-
-## Migration Path
-
-This module system can be used to:
-1. ✅ Serve static pages from Cloudflare Workers
-2. ✅ Build dynamic pages with database queries
-3. ✅ Create API endpoints that return HTML
-4. ✅ Integrate with existing D1 database
-5. ✅ Support multiple environments
-6. ✅ Implement caching strategies
-
-## File Statistics
-
-- **Total Lines of TypeScript:** ~2,700+
-- **Total CSS Lines:** ~2,158+ (from originals)
-- **Number of Modules:** 9
-- **Number of Interfaces:** 8+
-- **Number of Functions:** 50+
-- **Example Patterns:** 12+
-
-## External Dependencies
-
-None! This is pure TypeScript with:
-- No npm packages required
-- Uses only standard Web APIs
-- Compatible with Cloudflare Workers
-- Works with D1 database (included)
-
-## Browser Compatibility
-
-- Modern browsers (ES2020+)
-- Mobile-friendly responsive design
-- Graceful degradation for older browsers
-- No JavaScript required for basic display
-
-## Next Steps
-
-1. **Deploy to Cloudflare** - Push to your Pages project
-2. **Configure Routes** - Update `index.ts` routing
-3. **Add Database** - Integrate with D1 queries
-4. **Customize Styling** - Modify `styles.ts` as needed
-5. **Extend Templates** - Add more page templates
-6. **Add Assets** - Upload images to CDN
-
-## Maintenance Notes
-
-- CSS is in `styles.ts` - easy to modify
-- Layouts are in `layout.ts` - core structure
-- Templates are in `templates.ts` - content pages
-- Assets are in `assets.ts` - all references
-- Types are in `types.ts` - utilities
-
-## Documentation
-
-Three comprehensive guides included:
-1. `CONVERSION_GUIDE.md` - Detailed technical documentation
-2. `MODULE_INDEX.md` - Complete API reference
-3. `examples.ts` - Working code examples
-
----
-
-**Conversion Date:** January 5, 2026
-**Source Project:** Kim Possible Fan World (KPFW)
-**Target Platform:** Cloudflare Pages/Workers
-**Language:** TypeScript
-**Status:** ✅ Complete and Ready for Deployment
+- `/`, `/Guides`, `/Guides/{slug}`, `/Guides/{slug}/Transcript`
+- `/Caps`, `/Caps/{slug}`, `/Caps/{slug}/{offset}`
+- `/Timeline`, `/sitemap.xml`, `/robots.txt`
+- `/{page}`: CMS pages (`about`, `chat`, `privacy`, `terms`)
+- Not built yet: `/Contact` and `/Donate` (phase 4).

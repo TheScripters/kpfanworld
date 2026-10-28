@@ -1,234 +1,131 @@
 /**
- * HTML Layout components for Cloudflare Pages
- * Converted from kpfw ASP.NET Razor templates
+ * Site layout, ported from kpfw Views/Master.cshtml.
+ *
+ * Differences from the legacy master page:
+ * - No account nav or login/sign-up modals yet (accounts are deferred).
+ * - No reCAPTCHA v3 page-load call; forms will use Turnstile.
+ * - No Universal Analytics snippet (Google shut UA down); GTM and Clarity remain.
  */
 
-export interface PageData {
-  title: string;
-  meta?: string;
-  content: string;
-  isAuthenticated?: boolean;
-  userName?: string;
+import { criticalCss } from "./styles";
+import { escapeHtml } from "./html";
+
+const CDN = "//cdn.kpfanworld.com";
+
+export interface LayoutOptions {
+	title: string;
+	/** Raw HTML for <head>, e.g. meta description/keywords. */
+	meta?: string;
+	/** Raw HTML rendered inside the page wrapper, after the header. */
+	body: string;
+	/** Raw HTML appended after the site scripts. */
+	scripts?: string;
 }
 
-/**
- * Renders the header navigation
- */
-export function renderNavigation(isAuthenticated: boolean = false): string {
-  return `
-    <div class="toggle-menu lr">
-      <ul>
-        <li>
-          <a id="menu-trigger" href="#0">
-            <span class="menu-text">Menu</span>
-            <div class="icon"></div>
-          </a>
-        </li>
-      </ul>
-    </div>
-
-    <nav aria-label="main mobile navigation" class="main-nav-copy lr" id="main-nav-copy"></nav>
-
-    <header class="main">
-      <div class="top cf">
-        <div class="left"></div>
-        <nav aria-label="Primary Navigation" class="main-nav lr" id="main-nav">
-          <ul>
-            <li><a href="/">Home</a></li>
-            <li><a href="/guides">Guides</a></li>
-            <li><a href="/caps">Caps</a></li>
-            <li><a href="/chat">Chat</a></li>
-            <li><a href="/about">About</a></li>
-            <li><a href="/contact">Contact Us</a></li>
-            <li><a href="/donate" class="donate-nav-btn">Donate</a></li>
-          </ul>
-        </nav>
-        ${
-          !isAuthenticated
-            ? `
-          <nav aria-label="Account Navigation" class="account-nav lr" id="account-nav">
-            <ul>
-              <li><a href="/account/login">Login</a></li>
-            </ul>
-          </nav>
-        `
-            : `
-          <nav aria-label="Account Navigation" class="account-nav lr" id="account-nav">
-            <ul>
-              <li><a href="/account/profile">Account</a></li>
-              <li><a href="/account/logout">Logout</a></li>
-            </ul>
-          </nav>
-        `
-        }
-      </div>
-      <div class="logo">
-        <img src="/images/logo.png" alt="Kim Possible Fan World" />
-      </div>
-    </header>
-  `;
-}
-
-/**
- * Renders the footer section
- */
-export function renderFooter(): string {
-  return `
-    <footer class="full footer">
-      <div class="inner">
-        <div class="footer-content">
-          <p>&copy; ${new Date().getFullYear()} Kim Possible Fan World. All rights reserved.</p>
-          <ul>
-            <li><a href="/about">About</a></li>
-            <li><a href="/contact">Contact</a></li>
-            <li><a href="/privacy">Privacy Policy</a></li>
-            <li><a href="/terms">Terms of Service</a></li>
-          </ul>
-        </div>
-      </div>
-    </footer>
-  `;
-}
-
-/**
- * Renders the main page layout
- */
-export function renderLayout(pageData: PageData): string {
-  return `<!DOCTYPE html>
-<html lang="en">
+export function renderLayout({ title, meta = "", body, scripts = "" }: LayoutOptions): string {
+	return `<!DOCTYPE html>
+<html>
 <head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${pageData.title} .:::. Kim Possible Fan World</title>
-  
-  <!-- Meta Tags -->
-  ${pageData.meta || ""}
-
-  <!-- Analytics -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=UA-96443023-1"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'UA-96443023-1');
-  </script>
-
-  <!-- Clarity -->
-  <script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-      c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-      t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-      y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "3vnsj6zy87");
-  </script>
-
-  <!-- Inline critical styles -->
-  <style>
-    html{line-height:1.15;-ms-text-size-adjust:100%;-webkit-text-size-adjust:100%}
-    body{margin:0;background:#202020;color:#fff;font:16px/1.2 arial,sans-serif}
-    a{color:#ff0}
-    h2{font:normal 28px/1 "Vipnagorgialla",Arial,sans-serif;color:#0f0}
-    *{box-sizing:border-box}
-    .full{margin:0 auto;width:100%;z-index:2}
-    .inner{margin:auto;padding:0 15px;max-width:1230px}
-    header.main{padding:40px 0 0;text-align:center}
-    .main-nav{display:none}
-    .toggle-menu{background:#202020;color:#fafafa;position:fixed;top:0;width:100%;z-index:10}
-    [id$="nav-copy"]{background:#000;position:fixed;left:0;top:0;transform:translateX(-280px);width:230px;height:100%;z-index:9}
-    @media(min-width:1000px){
-      .main-nav{display:inline-block}
-      .toggle-menu,[id$="nav-copy"]{display:none}
-    }
-  </style>
-
-  <!-- External styles -->
-  <link rel="stylesheet" href="/css/style.css" />
+	<!-- Google Tag Manager -->
+	<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+	new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+	j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+	'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+	})(window,document,'script','dataLayer','GTM-KD24RVZ');</script>
+	<!-- End Google Tag Manager -->
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<title>${escapeHtml(title)} .:::. Kim Possible Fan World</title>
+	<style type="text/css">${criticalCss}</style>
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	${meta}
+	<script type="text/javascript">
+		(function(c,l,a,r,i,t,y){
+			c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+			t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+			y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+		})(window, document, "clarity", "script", "3vnsj6zy87");
+	</script>
 </head>
 <body>
-  <div id="skip"><a href="#content">Skip to Main Content</a></div>
-  
-  ${renderNavigation(pageData.isAuthenticated)}
+	<!-- Google Tag Manager (noscript) -->
+	<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KD24RVZ"
+	height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+	<!-- End Google Tag Manager (noscript) -->
+	<div id="skip"><a href="#content">Skip to Main Content</a></div>
+	<div class="toggle-menu lr">
+		<ul>
+			<li>
+				<a id="menu-trigger" href="#0">
+					<span class="menu-text">Menu</span>
+					<div class="icon"></div>
+				</a>
+			</li>
+		</ul>
+	</div>
 
-  <div class="full homepage" data-sticky-wrap>
-    <main id="content" role="main">
-      ${pageData.content}
-    </main>
-  </div>
+	<nav aria-label="main mobile navigation" class="main-nav-copy lr" id="main-nav-copy"></nav>
 
-  ${renderFooter()}
+	<div class="full homepage" data-sticky-wrap>
+		<header class="main">
+			<div class="top cf">
+				<div class="left"></div>
+				<nav aria-label="Primary Navigation" class="main-nav lr" id="main-nav">
+					<ul>
+						<li><a href="/">Home</a></li>
+						<li><a href="/Guides">Guides</a></li>
+						<li><a href="/Caps">Caps</a></li>
+						<li><a href="/Chat">Chat</a></li>
+						<li><a href="/About">About</a></li>
+						<li><a href="/Contact">Contact Us</a></li>
+						<li><a href="/Donate" class="donate-nav-btn">Donate</a></li>
+					</ul>
+				</nav>
+			</div>
+			<div class="logo">
+				<a href="/">
+					<img src="${CDN}/images/logo.jpg" alt="Kim Possible Fan World" />
+				</a>
+			</div>
+		</header>
 
-  <!-- Scripts -->
-  <script src="/js/main.js"></script>
+		${body}
+	</div>
+	<!--end full-->
+	<footer class="main" data-sticky-footer>
+		<div class="inner">
+			<p>© 2006-${new Date().getUTCFullYear()} <a href="/">Kim Possible Fan World</a>.</p>
+			<p>"Kim Possible" © <a href="http://www.disney.com/">Disney</a>.</p>
+			<p>KP Fan World is in no way affiliated with the Disney Company.</p>
+			<p>Characters and content presumed to be used and provided under "fair use."</p>
+			<p><a href="/privacy">Privacy Policy</a> | <a href="/terms">Terms of Service</a></p>
+			<p>Hosted by <a href="https://mws.dev/">Manwaring Web</a>.</p>
+			<a href="http://portal.thescripters.org/disgracefulridiculo.aspx"><span style="display: none;">jays-sidearm</span></a>
+		</div>
+	</footer>
+
+	<script src="//ajax.aspnetcdn.com/ajax/jQuery/jquery-1.12.4.min.js" type="text/javascript"></script>
+	<script type="text/javascript">
+		window.jQuery || document.write('<script src="${CDN}/js/jquery-1.12.4.min.js"><\\/script>')
+	</script>
+	<script src="//cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.1/jquery.validate.min.js" type="text/javascript"></script>
+	<script src="//cdnjs.cloudflare.com/ajax/libs/jquery-validation-unobtrusive/3.2.11/jquery.validate.unobtrusive.min.js" type="text/javascript"></script>
+	<script src="${CDN}/js/jquery.magnific-popup.min.js"></script>
+	<script src="${CDN}/js/noty/noty.min.js"></script>
+	<script src="${CDN}/js/webfontloader/webfontloader.js"></script>
+
+	<link href="${CDN}/css/fa/font-awesome.min.css" rel="stylesheet" />
+	<link href="${CDN}/css/noty/noty.bundle.min.css" rel="stylesheet" />
+	<link href="${CDN}/css/bundle.min.css" rel="stylesheet" />
+	<script src="${CDN}/js/bundle.min.js"></script>
+
+	<script>
+	document.addEventListener("DOMContentLoaded", function (event) {
+		stickyFooter.init();
+	});
+	</script>
+	${scripts}
 </body>
 </html>
 `;
-}
-
-/**
- * Renders a home page welcome section
- */
-export function renderWelcomeSection(): string {
-  return `
-    <section class="welcome">
-      <div class="inner">
-        <div class="intro">
-          <h2>Welcome to Kim Possible Fan World</h2>
-          <p>
-            Kim Possible Fan World is a comprehensive resource for fans of the Disney animated series.
-            Explore episode guides, image galleries, quotes, and more!
-          </p>
-          <div class="btn">
-            <a href="/guides">Explore Guides</a>
-          </div>
-        </div>
-        <div class="kp">
-          <img src="/images/kim-possible.png" alt="Kim Possible" />
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-/**
- * Renders a CTA section
- */
-export function renderCTASection(
-  title: string,
-  description: string,
-  ctaText: string,
-  ctaLink: string
-): string {
-  return `
-    <section class="color-cta">
-      <div class="inner">
-        <h2>${title}</h2>
-        <p>${description}</p>
-        <div class="btn">
-          <a href="${ctaLink}">${ctaText}</a>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-/**
- * Renders a breadcrumb navigation
- */
-export function renderBreadcrumbs(items: Array<{ label: string; link?: string }>): string {
-  return `
-    <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <ol>
-        ${items
-          .map((item, index) => {
-            if (item.link) {
-              return `<li><a href="${item.link}">${item.label}</a></li>`;
-            } else {
-              return `<li>${item.label}</li>`;
-            }
-          })
-          .join("")}
-      </ol>
-    </nav>
-  `;
 }
