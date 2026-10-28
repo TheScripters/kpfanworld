@@ -4,7 +4,7 @@
  */
 
 /** Redirects to a path on this site. Response.redirect needs an absolute URL, so `target` is resolved against `url`. */
-export function redirect(url: URL, target: string, status: 301 | 302 = 301): Response {
+export function redirect(url: URL, target: string, status: 301 | 302 | 303 = 301): Response {
 	return Response.redirect(new URL(target, url).toString(), status);
 }
 

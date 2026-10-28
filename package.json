@@ -30,6 +30,7 @@
 		"seedLocalD1": "wrangler d1 migrations apply DB --local"
 	},
 	"dependencies": {
+		"aws4fetch": "^1.0.20",
 		"marked": "^18.1.2"
 	}
 }

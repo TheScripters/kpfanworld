@@ -9,9 +9,9 @@ Port of Kim Possible Fan World from ASP.NET (kpfw Core + trunk WebForms) to a Cl
 | 1 | Foundation: router, Markdown, layout from the real site | 1–1.5 d | ✅ Done |
 | 2 | Data: D1 schema copied from the kpfw `DataContext`, SQL Server import | 2–3 d | ✅ Done locally. Remote import not run yet |
 | 3 | Public pages: guides, transcripts, caps, timeline, CMS pages, redirects, sitemap | 3–5 d | ✅ Done |
-| 4 | Forms and email: contact (Turnstile + honeypot), donate, error reports | 1.5–2 d | Not started |
-| 5 | Admin: page editor behind Cloudflare Access | 1.5–2.5 d | Not started |
-| 6 | Cutover: secrets, domain, legacy URL checks | 1–2 d | Not started |
+| 4 | Forms and email: contact (Turnstile + honeypot), donate, error reports | 1.5–2 d | ✅ Done locally. Production keys not set yet |
+| 5 | Admin: page editor behind Cloudflare Access | 1.5–2.5 d | ✅ Done locally. Access app not created yet |
+| 6 | Cutover: secrets, domain, legacy URL checks | 1–2 d | Staged on workers.dev. Domain not switched yet (see CUTOVER.md) |
 | 7 | Optional: public accounts (login, 2FA, OAuth, sign-up, reset) | 5–8 d | Deferred |
 
 ## Done in phase 1
@@ -119,10 +119,115 @@ How this was verified against the live site:
   - **Privacy:** live shows an obfuscated email because of Cloudflare's email obfuscation on that zone.
 - In the browser, a caps page loaded all 100 thumbnails with none broken, and the lightbox opened a full-size image with no console errors.
 
+## Done in phase 4
+
+- Contact form (`src/pages/contact.ts`), ported from kpfw:
+  - Turnstile replaces reCAPTCHA v3 (`src/turnstile.ts`). It fails closed when no secret is configured.
+  - The hidden `ContactReason` honeypot from trunk is back. When a bot fills it in, the page acts as if the message was sent but sends nothing.
+  - Server-side validation, with length limits and an email format check. A cross-origin POST is rejected with a 403.
+  - Post/redirect/get, so a refresh doesn't resend the message.
+  - Fixed: the legacy code put the name and message into the staff email unescaped. They are now HTML-escaped, and line breaks are stripped from the subject.
+  - Fixed: the legacy code showed "thank you" even when sending failed. A send failure now shows an error, and the form keeps what the visitor typed.
+- Email (`src/email.ts`):
+  - Uses the Amazon SES v2 API via `aws4fetch`, with the same sender, return path and region (us-west-2) as before.
+  - With `EMAIL_MODE=log`, email is written to the console instead of sent.
+- Donate page (`src/pages/donate.ts`):
+  - Reads `DonationGoal` and `DonationGoalYear`, plus a new optional `DonationEarned`, from the Settings table.
+  - With no rows, it falls back to $100, the current year and $0 earned. The legacy view hard-coded "$100 / 2025".
+- Error reports (`src/errorReport.ts`):
+  - A 500 emails staff with the URL, client IP, headers (cookies redacted), posted form fields and the stack trace.
+  - At most one report per minute per isolate.
+- Verified locally:
+  - Validation errors, the honeypot, a missing Turnstile token, a cross-origin POST, a valid POST and the thank-you page all behave as intended.
+  - A real browser submission through the Turnstile test widget worked.
+  - HTML and header injection in the email were neutralized.
+  - The error report renders and is throttled.
+  - A SES request signed with fake keys got past routing and was rejected only for the invalid token, so the endpoint and signing are right.
+- Not verified: sending real email (needs the production SES keys).
+
+### Setup needed before cutover
+
+1. Create a Turnstile widget for `kpfanworld.com` in the Cloudflare dashboard.
+2. Set the secrets:
+
+   ```bash
+   npx wrangler secret put TURNSTILE_SITE_KEY
+   npx wrangler secret put TURNSTILE_SECRET_KEY
+   npx wrangler secret put SES_ACCESS_KEY_ID
+   npx wrangler secret put SES_SECRET_ACCESS_KEY
+   ```
+
+   The SES keys are the IAM pair from kpfw `SESAccessKey`/`SESSecret`. They need `ses:SendEmail` in us-west-2. Rotate them first, because trunk stored keys in plaintext.
+3. Do not set `EMAIL_MODE` in production.
+
+## Done in phase 5
+
+- Admin (`src/pages/admin.ts`), ported from trunk `Admin/Default.aspx` and `Admin/Pages.aspx`:
+  - A control panel home page, plus a page list with add and edit, using the SimpleMDE editor from the CDN.
+  - Like trunk, there is no delete. The form also includes the Core-era `Title` field.
+- Validation:
+  - Name, Title and URL are required.
+  - URLs may only use letters, numbers, `-`, `_` and `/`, and no dots, because the CMS route never matches dotted paths.
+  - URLs can't start with a path the site already uses (Guides, Caps, Admin, ...).
+  - URLs must be unique, ignoring case.
+  - Slashes typed at the start or end of a URL are removed.
+- Other behavior:
+  - A cross-origin POST is rejected.
+  - Saves use post/redirect/get with a "Saved" banner.
+  - Admin pages are `noindex` and `no-store`.
+  - Each save is logged with the editor's email.
+- Auth (`src/access.ts`):
+  - Every `/Admin` route, including unknown ones, requires Cloudflare Access.
+  - The Worker verifies the Access JWT itself. It checks the RS256 signature against the team's certs (cached for an hour, refetched when Access rotates its key), plus the audience, issuer, expiry and email.
+  - If Access is not configured, admin stays locked (403).
+  - `ADMIN_AUTH=dev` skips the check locally.
+- Verified locally:
+  - 13 JWT unit tests, using a locally generated RSA key and a stubbed certs endpoint, cover valid, wrong-audience, wrong-issuer, expired, forged, unknown-key, `alg: none` and malformed tokens, plus the header and cookie token sources.
+  - Without Access configured, every admin route returns 403 and the public site still works.
+  - With the dev bypass, I exercised the list, add, edit, every validation rule, a URL rename (the old URL now returns 404), the sitemap update and the saved banner.
+  - In the browser, the SimpleMDE editor loaded with no console errors and saved through the form. The test page was removed afterwards.
+- Not verified: a real Access login (needs the Access application).
+
+### Access setup needed before cutover
+
+1. In Cloudflare Zero Trust, go to Access and add a self-hosted application for `kpfanworld.com/Admin`.
+   - Paths can differ in case. If one isn't covered, the Worker's own check still blocks it with a 403.
+2. Add a policy that allows the staff email addresses.
+3. Copy the application's Audience (AUD) tag and set the secrets:
+
+   ```bash
+   npx wrangler secret put ACCESS_TEAM_DOMAIN
+   npx wrangler secret put ACCESS_AUD
+   ```
+
+   `ACCESS_TEAM_DOMAIN` looks like `<team>.cloudflareaccess.com`.
+4. Do not set `ADMIN_AUTH` in production.
+
+## Phase 6 so far
+
+- The Worker now sends the same security headers as the old origin (HSTS 2 years with preload, `X-Frame-Options: SAMEORIGIN`), plus `nosniff`.
+- `scripts/smoke-test.mjs` runs 36 read-only checks: every page type, every legacy redirect, the 404 page, the admin 403, the sitemap, robots.txt and HSTS.
+- `CUTOVER.md` covers staging, the domain switch (a Worker route, with DNS unchanged), rollback and cleanup.
+- Staged on 2026-10-28:
+  - Remote D1 migrations 0002 and 0003 applied.
+  - The Oct 27 export loaded into remote D1. Row counts match, and a field-by-field hash comparison found 0 mismatches.
+  - Deployed to https://kpfanworld.adam-246.workers.dev with no domain routes, and all 36 smoke checks passed.
+  - The production Turnstile site key is in use, not the test key.
+- Contact form on workers.dev, 2026-10-28:
+  - After the workers.dev hostname was added to the widget, Turnstile showed an interactive checkbox. A person completed it.
+  - The POST redirected to `/Contact?sent=1` with no errors in `wrangler tail`. The Worker only redirects there after SES accepts the message.
+  - Still to confirm: that it arrived in the staff@kpfanworld.com inbox.
+- Still open:
+  - `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` are not set, so admin returns 403 for everyone.
+  - The domain route has not been added.
+
+Tooling note: when PowerShell reads `wrangler --remote --json` output, set `[Console]::OutputEncoding` to UTF-8 first, or non-ASCII text decodes wrongly.
+
 ## Live routes
 
 - `/`, `/Guides`, `/Guides/{slug}`, `/Guides/{slug}/Transcript`
 - `/Caps`, `/Caps/{slug}`, `/Caps/{slug}/{offset}`
 - `/Timeline`, `/sitemap.xml`, `/robots.txt`
+- `/Contact` (GET and POST), `/Donate`
 - `/{page}`: CMS pages (`about`, `chat`, `privacy`, `terms`)
-- Not built yet: `/Contact` and `/Donate` (phase 4).
+- `/Admin`, `/Admin/Pages`, `/Admin/Pages/new`, `/Admin/Pages/{id}` (Cloudflare Access only)

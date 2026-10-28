@@ -1,4 +1,4 @@
-import { Router } from "./router";
+import { Router, type Handler, type RouteContext } from "./router";
 import { htmlResponse } from "./html";
 import { legacyRedirect, redirect, resolveCapsSlug } from "./redirects";
 import { renderHomePage } from "./pages/home";
@@ -11,6 +11,12 @@ import { getTimelineForDay, listTimeline } from "./data/timeline";
 import { getCrewLinks, getEpisodeByUrlLabel, getEpisodeDescription, getEpisodeExtras, getEpisodeUrlLabelById, listEpisodes } from "./data/episodes";
 import { findCapsEpisode } from "./data/capsList";
 import { getPage, listPageUrls } from "./data/pages";
+import { getSettings } from "./data/settings";
+import { contactPageResponse, handleContactPost } from "./pages/contact";
+import { donationGoalFrom, renderDonatePage } from "./pages/donate";
+import { sendErrorReport } from "./errorReport";
+import { requireAdmin, type AccessIdentity } from "./access";
+import { adminHomeResponse, adminPageEditorResponse, adminPageListResponse, handleAdminPageSave } from "./pages/admin";
 
 /** Decodes a URL path segment; returns the raw value if it is not valid percent-encoding. */
 function decodeSegment(value: string | undefined): string {
@@ -21,6 +27,16 @@ function decodeSegment(value: string | undefined): string {
 		return value;
 	}
 }
+
+/** Wraps a handler so it only runs for a verified Cloudflare Access user. */
+function admin(handler: (context: RouteContext, identity: AccessIdentity) => Response | Promise<Response>): Handler {
+	return async (context) => {
+		const identity = await requireAdmin(context.request, context.env);
+		return identity instanceof Response ? identity : handler(context, identity);
+	};
+}
+
+const pageId = (params: RouteContext["params"]) => Number(params.id);
 
 const router = new Router()
 	.get("/", async ({ env }) => {
@@ -58,12 +74,29 @@ const router = new Router()
 
 	.get("/Timeline", async ({ env }) => htmlResponse(renderTimelinePage(await listTimeline(env.DB))))
 
+	.get("/Contact", ({ env, url }) => contactPageResponse(env, url))
+	.post("/Contact", ({ request, env, url }) => handleContactPost(request, env, url))
+	.get("/Donate", async ({ env }) => {
+		const settings = await getSettings(env.DB, ["DonationGoal", "DonationGoalYear", "DonationEarned"]);
+		return htmlResponse(renderDonatePage(donationGoalFrom(settings, new Date())));
+	})
+
 	.get("/sitemap.xml", async ({ env, url }) => {
 		const [episodes, pageUrls] = await Promise.all([listEpisodes(env.DB), listPageUrls(env.DB)]);
 		return new Response(renderSitemap(url.origin, episodes, pageUrls), {
 			headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
 		});
 	})
+
+	// Admin (trunk Admin/*). Every route, including unknown ones, requires Cloudflare Access.
+	.get("/Admin", admin((_, identity) => adminHomeResponse(identity)))
+	.get("/Admin/Pages", admin(({ env }, identity) => adminPageListResponse(env, identity)))
+	.get("/Admin/Pages/new", admin(({ env, url }, identity) => adminPageEditorResponse(env, identity, url, null)))
+	.post("/Admin/Pages/new", admin(({ request, env, url }, identity) => handleAdminPageSave(request, env, identity, url, null)))
+	.get("/Admin/Pages/:id(\\d+)", admin(({ env, url, params }, identity) => adminPageEditorResponse(env, identity, url, pageId(params))))
+	.post("/Admin/Pages/:id(\\d+)", admin(({ request, env, url, params }, identity) => handleAdminPageSave(request, env, identity, url, pageId(params))))
+	.get("/Admin/*", admin(({ url }) => notFoundResponse(url.pathname)))
+	.post("/Admin/*", admin(({ url }) => notFoundResponse(url.pathname)))
 
 	// Old transcript links: /transcript/{episode id} (kpfw) or /transcript/{slug} (trunk).
 	.get("/transcript", ({ url }) => redirect(url, "/Guides"))
@@ -84,15 +117,28 @@ const router = new Router()
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const url = new URL(request.url);
+		// Keep a copy of posted bodies so an error report can include the form fields.
+		const postedData = request.method === "POST" ? request.clone() : null;
 		try {
 			const redirect = legacyRedirect(url);
-			if (redirect) return redirect;
+			if (redirect) return withSecurityHeaders(redirect);
 
 			const response = await router.handle(request, env, ctx);
-			return response ?? notFoundResponse(url.pathname);
+			return withSecurityHeaders(response ?? notFoundResponse(url.pathname));
 		} catch (error) {
 			console.error("Request error:", error);
-			return errorResponse(500);
+			ctx.waitUntil(sendErrorReport(env, request, error, postedData));
+			return withSecurityHeaders(errorResponse(500));
 		}
 	},
 } satisfies ExportedHandler<Env>;
+
+/** Headers the legacy origin sent (HSTS, X-Frame-Options), plus nosniff. */
+function withSecurityHeaders(response: Response): Response {
+	// Response.redirect() returns immutable headers, so copy the response first.
+	const result = new Response(response.body, response);
+	result.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+	result.headers.set("X-Frame-Options", "SAMEORIGIN");
+	result.headers.set("X-Content-Type-Options", "nosniff");
+	return result;
+}

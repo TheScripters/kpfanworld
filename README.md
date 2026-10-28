@@ -33,6 +33,8 @@ All site assets (CSS, JS, fonts, images, screencaps) are served from `cdn.kpfanw
 npm install
 ```
 
+Copy `.dev.vars.example` to `.dev.vars`. It sets Cloudflare's Turnstile test keys and logs email to the console instead of sending it. To use `/Admin` locally, uncomment `ADMIN_AUTH=dev`; in production, `/Admin` requires Cloudflare Access.
+
 ```bash
 npm run dev
 ```
