@@ -99,7 +99,6 @@ export function renderLayout({ title, meta = "", body, scripts = "" }: LayoutOpt
 			<p>KP Fan World is in no way affiliated with the Disney Company.</p>
 			<p>Characters and content presumed to be used and provided under "fair use."</p>
 			<p><a href="/privacy">Privacy Policy</a> | <a href="/terms">Terms of Service</a></p>
-			<p>Hosted by <a href="https://mws.dev/">Manwaring Web</a>.</p>
 			<a href="http://portal.thescripters.org/disgracefulridiculo.aspx"><span style="display: none;">jays-sidearm</span></a>
 		</div>
 	</footer>
