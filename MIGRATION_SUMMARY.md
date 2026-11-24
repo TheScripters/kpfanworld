@@ -223,6 +223,73 @@ How this was verified against the live site:
 
 Tooling note: when PowerShell reads `wrangler --remote --json` output, set `[Console]::OutputEncoding` to UTF-8 first, or non-ASCII text decodes wrongly.
 
+## Phase 7 scope
+
+Compared with the original PHP site (`D:\kpfw-old`), the Worker has no user features yet. Private messaging is out of scope and will not be ported.
+
+### Accounts
+
+The `User` table and its rows are already in D1. Still to build:
+- **Sign-up** (`register.php`):
+  - Turnstile, the same as the contact form.
+  - Unique username and email. The old site rejected punctuation in usernames.
+  - An activation email.
+- **Activation** (`activate.php`): confirms the emailed key, sets `IsActive`, and logs the user in.
+- **Login and logout** (`login.php`):
+  - Return to the original page afterwards, like the old `?r=` parameter.
+  - Inactive accounts are refused.
+  - `UserPassword` uses the .NET hash format, not the old MD5.
+- **Password reset** (`sendpwd.php`): the old site emailed a new random password. Use a reset link instead. The trunk `ResetRequests` table was not imported.
+- **Edit profile** (`profile.php`, `editprofile.php`): email, password, display name, time zone, the show-email setting and a bio.
+  - `User` has no bio column. The old `Profile` text did not survive the .NET migration, so it would have to come from the old MySQL data.
+- **Public profile** (`profile.php?user=`, `profilered.php`):
+  - Served at `/profile/{id}` or `/profile/{User_Name}`.
+  - Shows the username, the email if shared, the join date, the display name and the bio.
+- **Header account nav** (`includes/header.inc`): "Hi, name", logout, view and edit profile, and an admin link for admins.
+- **Ban enforcement** (`includes/user_ban.php`): signs banned users out, and lifts timed bans with an email. The ban tables were not imported.
+- Optional scheduled jobs (Cron Triggers):
+  - Activation reminders (`includes/activatesend.php`).
+  - A daily new-member count for staff (`includes/memberupdate.php`).
+
+### Contributions with data already in D1
+
+- **Guide notes, quotes, goofs and cultural references** (`epguides.php`, `guide.php`):
+  - Any logged-in user can add one.
+  - The author or an admin can edit it.
+  - Each new entry emails the admins.
+- **Author credit:** the old site showed "-UserName" under each guide entry, linked to the profile. The new guide page drops it, although `UserId` is stored.
+- **Cast and guest stars** (`guide.php`): any logged-in user could add to or rewrite the lists.
+- **Timeline events** (`timeline.php`, `addevent.php`, `editevent.php`): any logged-in user could add or edit an event. `Timeline.UserId` is stored.
+
+### Contributions with no table in D1
+
+Most of these were already dropped in the .NET versions. Decide whether to bring each one back:
+- Character info edits, with "last modified by" credit (`charinfo.php`).
+- Links directory (`links.php`, `addlink.php`, `link.php`, `report.php`): user-submitted links and categories, hit counts, and "Report Broken".
+- Spoiler submission (`spoilers.php`, `spoilers/submit.php`).
+- YouTube video submissions (`ytvid.php`, `youtube.php`).
+- Audio, video and dialog clip uploads (`mediahost.php`).
+- Avatar hosting (`avhosting.php`, `avhosting_modify.php`, `resize.php`): upload, resize, rename, copy and delete, with a 5 MB quota per user.
+- DVD notes (the `dvdnote` type in `guide.php`).
+
+### Admin user tools
+
+The current admin only edits CMS pages and uses Cloudflare Access, not site accounts. From `admin/*.php`:
+- **User management** (`users.php`): edit a user's name, email, password, active flag or activation key, or delete the user.
+- **User levels** (`promote.php`), with an email to the user. This maps to `Role` and `UserRole`.
+- **User bans** (`userbans.php`) with an expiry date, and **IP bans** (`ipbans.php`).
+- **Members list** (`member.php`), with search and sorting.
+- **Mass email by user level** (`email.php`).
+- **Activation-reminder schedule** (`activate.php`).
+- **Avatar hosting moderation** (`avhost.php`), only if avatar hosting comes back.
+- Skip: the staff message area (`message.php`), an internal notice board.
+
+### Already covered or not user features
+
+- The feedback form (`suggest.php`) is replaced by `/Contact`.
+- The trivia game and the userbar, avatar and signs galleries need no login.
+- `fanfic/` was a separate site (kpfanfiction.com) with its own accounts.
+
 ## Live routes
 
 - `/`, `/Guides`, `/Guides/{slug}`, `/Guides/{slug}/Transcript`
