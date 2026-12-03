@@ -12,8 +12,5 @@
 			"database_id": "aa9a7239-0066-465b-8162-9ae513ac7f07",
 			"database_name": "kpfw"
 		}
-	],
-	"observability": {
-		"enabled": true
-	}
+	]
 }
